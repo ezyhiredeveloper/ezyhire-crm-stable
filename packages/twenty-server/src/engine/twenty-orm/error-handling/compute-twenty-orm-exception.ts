@@ -36,7 +36,7 @@ export const computeTwentyORMException = (
       ) &&
       isDefined(objectMetadata)
     ) {
-      return handleDuplicateKeyError(error, objectMetadata);
+      handleDuplicateKeyError(error, objectMetadata);
     }
     const errorCode = (error as QueryFailedErrorWithCode).code;
 
