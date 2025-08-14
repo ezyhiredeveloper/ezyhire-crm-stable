@@ -1,4 +1,5 @@
 import { triggerUpdateRecordOptimisticEffect } from '@/apollo/optimistic-effect/utils/triggerUpdateRecordOptimisticEffect';
+import { currentUserState } from '@/auth/states/currentUserState';
 import { currentWorkspaceMemberState } from '@/auth/states/currentWorkspaceMemberState';
 import { useApolloCoreClient } from '@/object-metadata/hooks/useApolloCoreClient';
 import { useObjectMetadataItem } from '@/object-metadata/hooks/useObjectMetadataItem';
@@ -30,6 +31,24 @@ type UpdateOneRecordArgs<UpdatedObjectRecord> = {
   updateOneRecordInput: Partial<Omit<UpdatedObjectRecord, 'id'>>;
   optimisticRecord?: Partial<ObjectRecord>;
 };
+
+function canEditRecord(currentUser: any | null, record: any | null) {
+  if (!currentUser) return false;
+  // Admin detection - adapt to your user shape (isAdmin or roles)
+  const isAdmin =
+    !!(currentUser.canAccessFullAdminPanel) ||
+    (!!currentUser.roles && currentUser.roles.includes && currentUser.roles.includes('admin'));
+
+  if (isAdmin) return true;
+
+  // try a few candidate fields for the creator id
+  const creatorId =
+    record?.createdBy?.workspaceMemberId ??
+    null;
+
+  return !!creatorId && creatorId === currentUser.workspaceMember.id;
+}
+
 export const useUpdateOneRecord = <
   UpdatedObjectRecord extends ObjectRecord = ObjectRecord,
 >({
@@ -37,6 +56,8 @@ export const useUpdateOneRecord = <
   recordGqlFields,
 }: useUpdateOneRecordProps) => {
   const apolloCoreClient = useApolloCoreClient();
+
+  const currentUser = useRecoilValue(currentUserState);
 
   const { objectMetadataItem } = useObjectMetadataItem({
     objectNameSingular,
@@ -79,6 +100,14 @@ export const useUpdateOneRecord = <
         objectPermissionsByObjectMetadataId,
       });
     const cachedRecord = getRecordFromCache<ObjectRecord>(idToUpdate);
+
+    if (!canEditRecord(currentUser, cachedRecord)) {
+      // user is not allowed — do not open editor.
+      // replace console.warn with your toast/notification UX if desired
+      console.warn('edit denied: you are not the creator or an admin');
+      return;
+    }
+
     const cachedRecordWithConnection = getRecordNodeFromRecord<ObjectRecord>({
       record: cachedRecord,
       objectMetadataItem,
